@@ -40,6 +40,22 @@ public final class AccesoService {
             }
         }
 
+        /** Identificador del usuario, para dejar rastro en la auditoria. */
+        public long usuario() {
+            return usuario;
+        }
+
+        /** Exige el rol minimo y revienta si no lo tiene. La comprobacion abre
+         *  su propia conexion y relee la tabla, de modo que desactivar a un
+         *  usuario surte efecto en la sesion que ya tenia abierta. */
+        public void exigir(Rol minimo) {
+            try (Connection connection = Database.open()) {
+                verificar(connection, minimo);
+            } catch (SQLException e) {
+                throw new SecurityException("No se pudo comprobar el permiso", e);
+            }
+        }
+
         @Override
         public void close() {
             cerrada = true;
