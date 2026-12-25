@@ -13,7 +13,7 @@ import java.sql.Statement;
 
 public final class Database {
     public static final Path FILE = Path.of("data", "academia.db").toAbsolutePath().normalize();
-    private static final int VERSION = 5;
+    private static final int VERSION = 6;
 
     private Database() {
     }
@@ -90,8 +90,13 @@ public final class Database {
                 if (version < 4) {
                     runScript(statement, "migration-v4.sql", ";");
                 }
-                if (version < VERSION) {
+                if (version < 5) {
                     runScript(statement, "migration-v5.sql", ";");
+                }
+                if (version < 6) {
+                    runScript(statement, "migration-v6.sql", ";");
+                }
+                if (version < VERSION) {
                     statement.execute("PRAGMA user_version = " + VERSION);
                 }
                 try (var result = statement.executeQuery("PRAGMA foreign_key_check")) {
@@ -122,6 +127,15 @@ public final class Database {
         }
     }
 
+    private static boolean hasColumn(Statement statement, String table, String column) throws SQLException {
+        try (var columns = statement.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (columns.next()) {
+                if (column.equals(columns.getString("name"))) return true;
+            }
+            return false;
+        }
+    }
+
     private static void runScript(Statement statement, String file, String separator)
             throws IOException, SQLException {
         try (var input = Database.class.getResourceAsStream("/academia/" + file)) {
@@ -131,6 +145,17 @@ public final class Database {
             var script = new String(input.readAllBytes(), StandardCharsets.UTF_8);
             for (String sql : script.split(separator)) {
                 if (!sql.isBlank()) {
+                    String instruccion = sql.strip();
+                    if (file.equals("migration-v6.sql")) {
+                        // Elimina el comentario inicial antes de identificar el ALTER.
+                        instruccion = instruccion.replaceAll("(?m)^--.*$", "").strip();
+                        if (instruccion.startsWith("ALTER TABLE matriculas ADD COLUMN horario_id")
+                                && hasColumn(statement, "matriculas", "horario_id")) continue;
+                        if (instruccion.startsWith("ALTER TABLE horarios ADD COLUMN clase_id")
+                                && hasColumn(statement, "horarios", "clase_id")) continue;
+                        if (instruccion.startsWith("ALTER TABLE horarios ADD COLUMN sala")
+                                && hasColumn(statement, "horarios", "sala")) continue;
+                    }
                     statement.executeUpdate(sql);
                 }
             }
